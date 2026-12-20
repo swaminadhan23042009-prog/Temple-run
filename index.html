@@ -23,6 +23,7 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 const root=document.querySelector('#game'),$=id=>document.getElementById(id);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x183c2b);scene.fog=new THREE.Fog(0x183c2b,24,105);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,180);camera.position.set(0,7.3,12.5);camera.lookAt(0,1,-12);
@@ -63,8 +64,45 @@ const characterLooks={
  shadow:{body:0x34384a,cloth:0x171b27,accent:0x8c70d8}
 };
 let selectedCharacter='explorer';
-function selectCharacter(id){selectedCharacter=id;const p=characterLooks[id];bodyMat.color.setHex(p.body);cloth.color.setHex(p.cloth);hat.material.color.setHex(p.accent);document.querySelectorAll('.char-card').forEach(b=>b.classList.toggle('selected',b.dataset.character===id));}
+function selectCharacter(id){selectedCharacter=id;const p=characterLooks[id];bodyMat.color.setHex(p.body);cloth.color.setHex(p.cloth);hat.material.color.setHex(p.accent);applyHumanLook(id);document.querySelectorAll('.char-card').forEach(b=>b.classList.toggle('selected',b.dataset.character===id));}
 document.querySelectorAll('.char-card').forEach(b=>b.addEventListener('click',()=>selectCharacter(b.dataset.character)));
+// Load a real skinned and textured humanoid GLB with skeletal animation.
+let humanMixer=null,humanRig=null,humanMaterials=[];
+const humanLoader=new GLTFLoader();
+const HUMAN_MODEL='https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb';
+humanLoader.load(HUMAN_MODEL,gltf=>{
+  const model=gltf.scene;
+  model.traverse(node=>{
+    if(node.isMesh){
+      node.castShadow=true;node.receiveShadow=true;
+      const mats=Array.isArray(node.material)?node.material:[node.material];
+      node.material=mats.map(m=>{const copy=m.clone();humanMaterials.push(copy);return copy});
+      if(!Array.isArray(node.material))node.material=node.material[0];
+    }
+  });
+  const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+  const scale=2.65/Math.max(size.y,.001);
+  model.scale.setScalar(scale);
+  model.position.set(-((bounds.min.x+bounds.max.x)*.5)*scale,-bounds.min.y*scale,-((bounds.min.z+bounds.max.z)*.5)*scale);
+  model.rotation.y=Math.PI;
+  humanRig=new THREE.Group();humanRig.add(model);humanRig.position.y=0;player.add(humanRig);
+  torsoPivot.visible=false;legs.forEach(l=>l.hip.visible=false);
+  if(gltf.animations&&gltf.animations.length){
+    humanMixer=new THREE.AnimationMixer(model);
+    const runClip=gltf.animations[0];
+    const runAction=humanMixer.clipAction(runClip);runAction.play();
+  }
+  applyHumanLook(selectedCharacter);
+},undefined,error=>{
+  console.warn('Humanoid model could not load; procedural fallback remains active.',error);
+});
+function applyHumanLook(id){
+  const palette={explorer:0x9b9b82,scout:0x6e9fae,guardian:0xb68a4c,shadow:0x77718d};
+  const tint=new THREE.Color(palette[id]||palette.explorer);
+  humanMaterials.forEach(material=>{
+    if(material.color)material.color.set(tint);
+  });
+}
 const contactShadow=new THREE.Mesh(new THREE.CircleGeometry(.62,24),new THREE.MeshBasicMaterial({color:0x07110b,transparent:true,opacity:.4,depthWrite:false}));contactShadow.rotation.x=-Math.PI/2;contactShadow.position.set(0,.015,3.5);scene.add(contactShadow);
 // A cursed guardian silhouette pursues the runner; it closes in as danger rises.
 const chaser=new THREE.Group();scene.add(chaser);chaser.position.set(0,0,10.8);
@@ -92,7 +130,7 @@ for(let i=coinMeshes.length-1;i>=0;i--){const c=coinMeshes[i];c.position.z+=spee
 for(let i=powerMeshes.length-1;i>=0;i--){const p=powerMeshes[i];p.mesh.position.z+=speed*dt;p.mesh.rotation.y+=dt*2;if(Math.abs(p.mesh.position.z-3.5)<1.4&&Math.abs(p.mesh.position.x-player.position.x)<1.2){if(p.type==='magnet')magnetTime=8;else boostTime=6;scene.remove(p.mesh);powerMeshes.splice(i,1)}else if(p.mesh.position.z>10){scene.remove(p.mesh);powerMeshes.splice(i,1)}}
 for(const d of decor){d.position.z+=speed*dt;if(d.position.z>13)d.position.z-=145}
 $('score').textContent=Math.floor(score);$('coins').textContent=coinCount;$('meters').textContent=Math.floor(distance)+'m';$('power').textContent=magnetTime>0?'🧲 MAGNET '+magnetTime.toFixed(1)+'s':boostTime>0?'⚡ SPEED BOOST '+boostTime.toFixed(1)+'s':''}
-function animate(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(mode!=='paused')update(dt);const phase=now*.012*(speed/19),swing=Math.sin(phase)*.62,run=mode==='run';if(run){const jp=jumpTime>0?1-jumpTime/.82:0,sl=slideTime>0;player.position.y=jumpTime>0?Math.sin(jp*Math.PI)*2.35:0;legs.forEach((l,i)=>{const v=swing*(i===0?1:-1);l.hip.rotation.x=sl?1.15:(jumpTime>0?-.8:v);l.knee.rotation.x=sl?-.45:(jumpTime>0?1.05:Math.max(0,-v)*.7)});arms.forEach((a,i)=>{const v=swing*(i===0?-1:1);a.shoulder.rotation.x=sl?-1.2:(jumpTime>0?-.95:v);a.elbow.rotation.x=sl?-.4:-.2+Math.max(0,v)*.3});torsoPivot.position.y=sl?.8:1.1+Math.sin(phase*2)*.035;torsoPivot.rotation.x=sl?.5:(jumpTime>0?-.15:-.1);torsoPivot.rotation.z+=(THREE.MathUtils.clamp((targetX-player.position.x)*-.13,-.32,.32)-torsoPivot.rotation.z)*Math.min(1,dt*9)}else if(mode==='over')torsoPivot.rotation.z+=(.7-torsoPivot.rotation.z)*Math.min(1,dt*5);contactShadow.position.x=player.position.x;contactShadow.scale.setScalar(Math.max(.45,1-player.position.y*.12));contactShadow.material.opacity=.4*Math.max(.3,1-player.position.y*.2);camera.position.x+=(player.position.x*.17-camera.position.x)*Math.min(1,dt*3);camera.rotation.z+=(THREE.MathUtils.clamp((targetX-player.position.x)*-.035,-.08,.08)-camera.rotation.z)*Math.min(1,dt*4);camera.lookAt(player.position.x*.13,1,-13);if(shake>0){shake=Math.max(0,shake-dt);camera.position.x+=(Math.random()-.5)*shake*.35;camera.position.y+=(Math.random()-.5)*shake*.2}for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.mesh.position.addScaledVector(p.v,dt);p.v.y-=6*dt;p.mesh.material.opacity=Math.max(0,p.life/.45);if(p.life<=0){scene.remove(p.mesh);p.mesh.material.dispose();particles.splice(i,1)}}if(run&&jumpTime<=0&&slideTime<=0&&elapsed-lastStep>.35){lastStep=elapsed;tone(115,.04,'triangle');burst(player.position.x,.07,3.8,0xb79b72,2)}speedLines.forEach((l,i)=>{const active=mode==='run'&&speed>25;l.material.opacity=active?Math.min(.38,(speed-25)*.025):0;l.position.z+=active?dt*speed*1.5:0;if(l.position.z>10)l.position.z=-35-i*1.7});renderer.render(scene,camera);requestAnimationFrame(animate)}
+function animate(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(mode!=='paused')update(dt);if(humanMixer&&mode!=='paused')humanMixer.update(dt*(speed/19));if(humanRig){humanRig.scale.y=slideTime>0?.72:1;humanRig.rotation.z+=(THREE.MathUtils.clamp((targetX-player.position.x)*-.13,-.28,.28)-humanRig.rotation.z)*Math.min(1,dt*9);humanRig.position.y=player.position.y;}const phase=now*.012*(speed/19),swing=Math.sin(phase)*.62,run=mode==='run';if(run){const jp=jumpTime>0?1-jumpTime/.82:0,sl=slideTime>0;player.position.y=jumpTime>0?Math.sin(jp*Math.PI)*2.35:0;legs.forEach((l,i)=>{const v=swing*(i===0?1:-1);l.hip.rotation.x=sl?1.15:(jumpTime>0?-.8:v);l.knee.rotation.x=sl?-.45:(jumpTime>0?1.05:Math.max(0,-v)*.7)});arms.forEach((a,i)=>{const v=swing*(i===0?-1:1);a.shoulder.rotation.x=sl?-1.2:(jumpTime>0?-.95:v);a.elbow.rotation.x=sl?-.4:-.2+Math.max(0,v)*.3});torsoPivot.position.y=sl?.8:1.1+Math.sin(phase*2)*.035;torsoPivot.rotation.x=sl?.5:(jumpTime>0?-.15:-.1);torsoPivot.rotation.z+=(THREE.MathUtils.clamp((targetX-player.position.x)*-.13,-.32,.32)-torsoPivot.rotation.z)*Math.min(1,dt*9)}else if(mode==='over'){torsoPivot.rotation.z+=(.7-torsoPivot.rotation.z)*Math.min(1,dt*5);if(humanRig)humanRig.rotation.z+=(.7-humanRig.rotation.z)*Math.min(1,dt*5)}contactShadow.position.x=player.position.x;contactShadow.scale.setScalar(Math.max(.45,1-player.position.y*.12));contactShadow.material.opacity=.4*Math.max(.3,1-player.position.y*.2);camera.position.x+=(player.position.x*.17-camera.position.x)*Math.min(1,dt*3);camera.rotation.z+=(THREE.MathUtils.clamp((targetX-player.position.x)*-.035,-.08,.08)-camera.rotation.z)*Math.min(1,dt*4);camera.lookAt(player.position.x*.13,1,-13);if(shake>0){shake=Math.max(0,shake-dt);camera.position.x+=(Math.random()-.5)*shake*.35;camera.position.y+=(Math.random()-.5)*shake*.2}for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.mesh.position.addScaledVector(p.v,dt);p.v.y-=6*dt;p.mesh.material.opacity=Math.max(0,p.life/.45);if(p.life<=0){scene.remove(p.mesh);p.mesh.material.dispose();particles.splice(i,1)}}if(run&&jumpTime<=0&&slideTime<=0&&elapsed-lastStep>.35){lastStep=elapsed;tone(115,.04,'triangle');burst(player.position.x,.07,3.8,0xb79b72,2)}speedLines.forEach((l,i)=>{const active=mode==='run'&&speed>25;l.material.opacity=active?Math.min(.38,(speed-25)*.025):0;l.position.z+=active?dt*speed*1.5:0;if(l.position.z>10)l.position.z=-35-i*1.7});renderer.render(scene,camera);requestAnimationFrame(animate)}
 $('play').onclick=start;$('pause').onclick=()=>{if(mode==='run'){mode='paused';$('chaseWarning').style.opacity='0';$('pause').textContent='▶ RESUME';$('overlay').classList.remove('hidden');$('overlay').innerHTML='<div class="panel"><h1>PAUSED</h1><button class="primary" id="resume">RESUME RUN</button></div>';$('resume').onclick=()=>{mode='run';$('overlay').classList.add('hidden');$('pause').textContent='Ⅱ PAUSE'}}};$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇 SOUND OFF':'🔊 SOUND ON';if(!muted)tone(660,.08)};selectCharacter('explorer');document.querySelectorAll('[data-action]').forEach(b=>{const a=b.dataset.action;b.addEventListener('pointerdown',e=>{e.preventDefault();if(a==='jump')jump();else if(a==='slide')slide();else move(a)})});
 addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','a','d','s','w'].includes(e.key)){e.preventDefault();if(e.key==='ArrowLeft'||e.key==='a')move('left');if(e.key==='ArrowRight'||e.key==='d')move('right');if(e.key==='ArrowUp'||e.key===' '||e.key==='w')jump();if(e.key==='ArrowDown'||e.key==='s')slide();if(mode!=='run'&&e.key==='Enter')start()}});
 let sx=0,sy=0;renderer.domElement.addEventListener('touchstart',e=>{sx=e.changedTouches[0].clientX;sy=e.changedTouches[0].clientY},{passive:true});renderer.domElement.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;if(Math.abs(dx)>Math.abs(dy))move(dx<0?'left':'right');else if(dy<0)jump();else slide()},{passive:true});
