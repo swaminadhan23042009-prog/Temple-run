@@ -1,0 +1,9 @@
+{
+  "name": "Jungle Dash 3D",
+  "short_name": "Jungle Dash",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#10251d",
+  "theme_color": "#10251d",
+  "orientation": "portrait"
+}
