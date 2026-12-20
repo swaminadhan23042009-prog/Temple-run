@@ -21,3 +21,12 @@ Open the GitHub Pages / Vercel deployment, or serve this folder over HTTP. Three
 - Source-level checks cover core systems and input handlers.
 - This environment cannot launch a mobile browser/WebGL session, so real-device graphics, touch feel, collision tuning and offline cache behavior still need a device playtest.
 - The track is an endless straight jungle route in this build; turns, branching paths, missions, audio, character selection and richer authored environments remain future upgrades.
+
+
+## Character asset attribution
+
+The runner now loads the skinned, animated **Cesium Man** glTF sample from KhronosGroup's glTF Sample Assets. The model is licensed under **Creative Commons Attribution 4.0 International (CC BY 4.0)**. Credit: Cesium (2017), “Cesium Man”. The asset includes a Cesium logo/trademark element; see the model's license and trademark notes before redistributing modified asset files.
+
+- Model: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan
+- License: https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CesiumMan/LICENSE.md
+- Three.js GLTFLoader handles the skinned model and animation at runtime.
