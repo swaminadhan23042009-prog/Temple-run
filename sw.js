@@ -1,4 +1,4 @@
-const CACHE='jungle-dash-3d-v3';
+const CACHE='jungle-dash-3d-v4';
 const CORE=['./','./index.html','./manifest.webmanifest'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)));
