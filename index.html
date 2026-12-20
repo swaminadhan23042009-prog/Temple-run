@@ -76,8 +76,8 @@ humanLoader.load(HUMAN_MODEL,gltf=>{
     if(node.isMesh){
       node.castShadow=true;node.receiveShadow=true;
       const mats=Array.isArray(node.material)?node.material:[node.material];
-      node.material=mats.map(m=>{const copy=m.clone();humanMaterials.push(copy);return copy});
-      if(!Array.isArray(node.material))node.material=node.material[0];
+      const cloned=mats.map(m=>{const copy=m.clone();humanMaterials.push(copy);return copy});
+      node.material=Array.isArray(node.material)?cloned:cloned[0];
     }
   });
   const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
